@@ -1,6 +1,7 @@
 import { lazy, Suspense } from "react";
 import { useLectureData } from "./hooks/useLectureData";
 import { usePlaybackClock } from "./hooks/usePlaybackClock";
+import { useKeyboardShortcuts } from "./hooks/useKeyboardShortcuts";
 import { useLectureStore } from "./store/useLectureStore";
 import { VideoPlayer } from "./components/VideoPlayer/VideoPlayer";
 import { SubtitlesBar } from "./components/Subtitles/SubtitlesBar";
@@ -36,6 +37,7 @@ export default function App() {
   const dataStatus = useLectureData();
   const lecture = useLectureStore((state) => state.lecture);
   usePlaybackClock();
+  useKeyboardShortcuts();
 
   return (
     <div className="flex h-screen flex-col bg-gray-100 text-gray-900">

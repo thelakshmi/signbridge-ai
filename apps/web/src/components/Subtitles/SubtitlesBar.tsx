@@ -26,8 +26,10 @@ export function SubtitlesBar() {
         <LanguageTabs />
       </div>
 
-      {/* Active segment, large and clear */}
+      {/* Active segment, large and clear — announced politely to screen readers */}
       <p
+        aria-live="polite"
+        aria-atomic="true"
         className={`min-h-12 text-lg leading-snug text-gray-900 ${
           activeSegment ? "" : "text-gray-400"
         }`}
@@ -44,6 +46,7 @@ export function SubtitlesBar() {
               key={segment.id}
               type="button"
               onClick={() => seek(segment.start_time)}
+              aria-current={isActive ? "true" : undefined}
               title={`Jump to ${segment.start_time.toFixed(1)}s`}
               className={`max-w-md truncate rounded-sm border px-2 py-1 text-left text-xs ${
                 isActive
