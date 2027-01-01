@@ -68,6 +68,7 @@ export function VideoPlayer() {
 
   const dataStatus = useLectureStore((state) => state.dataStatus);
   const statusMessage = useLectureStore((state) => state.statusMessage);
+  const dismissError = useLectureStore((state) => state.dismissError);
 
   const clearLocalVideo = () => {
     if (videoUrlRef.current) URL.revokeObjectURL(videoUrlRef.current);
@@ -80,6 +81,7 @@ export function VideoPlayer() {
     clearLocalVideo();
     setYtVideoId(null);
     setYtError(null);
+    dismissError();
     videoUrlRef.current = URL.createObjectURL(file);
     setVideoName(file.name);
     forceRender((n) => n + 1);
@@ -92,14 +94,16 @@ export function VideoPlayer() {
       return;
     }
     clearLocalVideo();
-    setYtVideoId(id);
     setYtError(null);
-    setShowYtInput(false);
-    forceRender((n) => n + 1);
 
     // End-to-end: process the YouTube video into subtitles + ISL gloss timeline.
+    // Only switch the player to the YouTube reference once processing succeeds,
+    // so a failed attempt leaves the form (and slides) in place for a retry.
     try {
       await processYouTubeUrl(ytInput.trim());
+      setYtVideoId(id);
+      setShowYtInput(false);
+      forceRender((n) => n + 1);
     } catch (err) {
       const message = err instanceof Error ? err.message : "Failed to process YouTube video.";
       setYtError(message);
@@ -112,6 +116,7 @@ export function VideoPlayer() {
     setYtInput("");
     setYtError(null);
     setShowYtInput(false);
+    dismissError();
     forceRender((n) => n + 1);
   };
   useEffect(
@@ -264,8 +269,16 @@ export function VideoPlayer() {
         </div>
       )}
       {dataStatus === "error" && statusMessage && (
-        <div className="rounded-sm border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
-          {statusMessage}
+        <div className="flex items-start justify-between gap-2 rounded-sm border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
+          <span className="min-w-0 break-words">{statusMessage}</span>
+          <button
+            type="button"
+            onClick={dismissError}
+            aria-label="Dismiss error"
+            className="shrink-0 rounded-sm border border-red-300 bg-white px-1.5 py-0.5 text-[10px] font-medium text-red-700 hover:bg-red-100"
+          >
+            Dismiss
+          </button>
         </div>
       )}
 

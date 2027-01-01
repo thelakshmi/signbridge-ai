@@ -16,10 +16,14 @@ interface LectureState {
   selectedTerm: string | null;
   dataStatus: DataStatus;
   statusMessage: string | null;
+  /** Last non-error data status, restored when an error is dismissed. */
+  lastGoodStatus: DataStatus;
 
   // Actions
   setLecture: (lecture: LecturePayload, status: DataStatus) => void;
   setDataStatus: (status: DataStatus, message?: string | null) => void;
+  /** Clears an error status and returns to the previous good state. */
+  dismissError: () => void;
   play: () => void;
   pause: () => void;
   seek: (time: number) => void;
@@ -43,11 +47,13 @@ export const useLectureStore = create<LectureState>((set, get) => ({
   selectedTerm: null,
   dataStatus: "loading",
   statusMessage: null,
+  lastGoodStatus: "fallback",
 
   setLecture: (lecture, status) =>
     set({
       lecture,
       dataStatus: status,
+      lastGoodStatus: status,
       statusMessage: null,
       currentTime: 0,
       isPlaying: false,
@@ -60,7 +66,21 @@ export const useLectureStore = create<LectureState>((set, get) => ({
         : "en",
     }),
 
-  setDataStatus: (status, message = null) => set({ dataStatus: status, statusMessage: message }),
+  setDataStatus: (status, message = null) =>
+    set((state) => ({
+      dataStatus: status,
+      statusMessage: message,
+      // Remember the last healthy state so errors can be dismissed cleanly.
+      lastGoodStatus:
+        status === "live" || status === "fallback" ? status : state.lastGoodStatus,
+    })),
+
+  dismissError: () =>
+    set((state) =>
+      state.dataStatus === "error"
+        ? { dataStatus: state.lastGoodStatus, statusMessage: null }
+        : state,
+    ),
 
   play: () => {
     const { lecture, currentTime } = get();

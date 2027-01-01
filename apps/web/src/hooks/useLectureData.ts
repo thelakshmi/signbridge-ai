@@ -6,6 +6,8 @@ import { FALLBACK_LECTURE } from "./fallbackLecture";
 /** Backend base URL. Set VITE_API_BASE in Vercel (e.g. https://your-api.onrender.com/api/v1). */
 const API_BASE = (import.meta.env.VITE_API_BASE as string | undefined)?.replace(/\/$/, "") || "http://127.0.0.1:8000/api/v1";
 const LECTURE_ENDPOINT = `${API_BASE}/mock-lecture`;
+/** Keep the first paint snappy if the API (e.g. a cold Render instance) stalls. */
+const LECTURE_FETCH_TIMEOUT_MS = 60_000;
 
 /**
  * Loads the lecture payload from the FastAPI backend on mount.
@@ -18,8 +20,13 @@ export function useLectureData(): DataStatus {
 
   useEffect(() => {
     let cancelled = false;
+    const controller = new AbortController();
+    const timeoutId = window.setTimeout(
+      () => controller.abort(),
+      LECTURE_FETCH_TIMEOUT_MS,
+    );
 
-    fetch(LECTURE_ENDPOINT)
+    fetch(LECTURE_ENDPOINT, { signal: controller.signal })
       .then((response) => {
         if (!response.ok) {
           throw new Error(`Lecture API returned ${response.status}`);
@@ -31,10 +38,13 @@ export function useLectureData(): DataStatus {
       })
       .catch(() => {
         if (!cancelled) setLecture(FALLBACK_LECTURE, "fallback");
-      });
+      })
+      .finally(() => window.clearTimeout(timeoutId));
 
     return () => {
       cancelled = true;
+      window.clearTimeout(timeoutId);
+      controller.abort();
     };
   }, [setLecture]);
 
@@ -56,10 +66,25 @@ export async function processYouTubeUrl(url: string): Promise<LecturePayload> {
       body: JSON.stringify({ url }),
     });
 
-    const payload = (await response.json()) as LecturePayload & { detail?: string };
+    // The API can return HTML (proxy error pages) or empty bodies on failure,
+    // so parse defensively instead of assuming JSON.
+    const raw = await response.text();
+    let payload: (LecturePayload & { detail?: unknown }) | null = null;
+    try {
+      payload = raw ? (JSON.parse(raw) as LecturePayload & { detail?: unknown }) : null;
+    } catch {
+      payload = null;
+    }
+
     if (!response.ok) {
-      const detail = typeof payload?.detail === "string" ? payload.detail : `Request failed (${response.status})`;
+      const detail =
+        typeof payload?.detail === "string"
+          ? payload.detail
+          : raw.trim().slice(0, 200) || `Request failed (${response.status})`;
       throw new Error(detail);
+    }
+    if (!payload || !Array.isArray(payload.segments)) {
+      throw new Error("The server returned an unexpected response while processing the video.");
     }
 
     setLecture(payload as LecturePayload, "live");
