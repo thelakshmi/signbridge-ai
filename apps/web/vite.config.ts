@@ -10,4 +10,9 @@ export default defineConfig({
     port: 5173,
     strictPort: false,
   },
+  build: {
+    // three.js is large by nature; it is lazy-loaded in its own chunk (see App.tsx),
+    // so raise the warning threshold instead of failing on it.
+    chunkSizeWarningLimit: 1400,
+  },
 });
