@@ -1,10 +1,24 @@
 from __future__ import annotations
 
+import os
 import re
 from pathlib import Path
 from typing import Any
 
 YOUTUBE_ID_RE = re.compile(r"^[a-zA-Z0-9_-]{11}$")
+DEFAULT_MAX_DURATION_SECONDS = 900  # 15 minutes
+
+
+class VideoTooLongError(ValueError):
+    """Raised when a video exceeds the configured processing duration limit."""
+
+
+def max_duration_seconds() -> int:
+    """Maximum allowed video duration. Override with MAX_VIDEO_DURATION_SECONDS (0 disables)."""
+    try:
+        return max(0, int(os.getenv("MAX_VIDEO_DURATION_SECONDS", str(DEFAULT_MAX_DURATION_SECONDS))))
+    except ValueError:
+        return DEFAULT_MAX_DURATION_SECONDS
 
 
 def extract_video_id(url: str) -> str:
@@ -35,10 +49,14 @@ def extract_video_id(url: str) -> str:
     raise ValueError("Could not extract a valid YouTube video ID from the provided URL.")
 
 
-def download_audio(url: str, workdir: Path) -> dict[str, Any]:
+def download_audio(url: str, workdir: Path, *, max_duration: int | None = None) -> dict[str, Any]:
     """
     Download audio for a YouTube URL into workdir using yt-dlp.
     Returns metadata dict with keys: video_id, title, duration, audio_path.
+
+    The video is probed before downloading; videos longer than
+    MAX_VIDEO_DURATION_SECONDS (default 15 min) raise VideoTooLongError so a
+    public request can't exhaust the server's memory/time budget.
     """
     try:
         import yt_dlp  # type: ignore
@@ -59,8 +77,24 @@ def download_audio(url: str, workdir: Path) -> dict[str, Any]:
         "socket_timeout": 30,
     }
 
+    watch_url = f"https://www.youtube.com/watch?v={video_id}"
+
     with yt_dlp.YoutubeDL(ydl_opts) as ydl:
-        info = ydl.extract_info(f"https://www.youtube.com/watch?v={video_id}", download=True)
+        # Probe metadata first so over-long videos are rejected before any
+        # bytes are downloaded or transcribed.
+        probe = ydl.extract_info(watch_url, download=False)
+        if probe is None:
+            raise RuntimeError("yt-dlp could not retrieve video info.")
+        probed_duration = float(probe.get("duration") or 0.0)
+        limit = max_duration_seconds() if max_duration is None else max_duration
+        if limit > 0 and probed_duration > limit:
+            minutes = int(limit // 60)
+            raise VideoTooLongError(
+                f"Video is {int(probed_duration // 60)} min {int(probed_duration % 60)} s long; "
+                f"the limit is {minutes} min. Try a shorter clip."
+            )
+
+        info = ydl.extract_info(watch_url, download=True)
         if info is None:
             raise RuntimeError("yt-dlp could not retrieve video info.")
 

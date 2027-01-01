@@ -4,7 +4,7 @@ import shutil
 import tempfile
 from pathlib import Path
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
 from app.schemas.payload import (
@@ -16,15 +16,24 @@ from app.schemas.payload import (
     TranscriptSegment,
 )
 from app.services.gloss import extract_stem_terms, text_to_gloss_tokens
+from app.services.ratelimit import check_process_rate_limit
 from app.services.transcribe import transcribe_audio
 from app.services.translate import translate_to_all
-from app.services.youtube import download_audio, extract_video_id
+from app.services.youtube import VideoTooLongError, download_audio, extract_video_id
 
 router = APIRouter()
 
 
 class YouTubeProcessRequest(BaseModel):
-    url: str = Field(..., description="YouTube video URL or 11-char video ID")
+    url: str = Field(..., min_length=1, max_length=2048, description="YouTube video URL or 11-char video ID")
+
+
+def _client_key(request: Request) -> str:
+    """Best-effort client identifier for rate limiting (Render sits behind a proxy)."""
+    forwarded_for = request.headers.get("x-forwarded-for", "")
+    if forwarded_for:
+        return forwarded_for.split(",")[0].strip()
+    return request.client.host if request.client else "unknown"
 
 
 @router.get("/mock-lecture", response_model=LecturePayload)
@@ -239,12 +248,22 @@ def _build_payload_from_segments(
 
 
 @router.post("/process-youtube", response_model=LecturePayload)
-def process_youtube(req: YouTubeProcessRequest):
+def process_youtube(req: YouTubeProcessRequest, request: Request):
     """
     End-to-end pipeline: download a YouTube video's audio, transcribe it,
     translate subtitles (en/kn/hi/ta), generate ISL gloss tokens, and return
     a LecturePayload the frontend can play.
     """
+    # Expensive public endpoint: throttle per client before doing any work.
+    allowed, retry_after = check_process_rate_limit(_client_key(request))
+    if not allowed:
+        retry_seconds = int(retry_after) + 1
+        raise HTTPException(
+            status_code=429,
+            detail=f"Too many video processing requests. Please try again in {retry_seconds} seconds.",
+            headers={"Retry-After": str(retry_seconds)},
+        )
+
     # Validate URL early
     try:
         video_id = extract_video_id(req.url)
@@ -256,6 +275,8 @@ def process_youtube(req: YouTubeProcessRequest):
         # 1) Download audio
         try:
             meta = download_audio(req.url, tmpdir)
+        except VideoTooLongError as e:
+            raise HTTPException(status_code=413, detail=str(e))
         except Exception as e:
             raise HTTPException(status_code=400, detail=f"Failed to download YouTube audio: {e}")
 
