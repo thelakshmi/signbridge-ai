@@ -225,13 +225,16 @@ def text_to_gloss_tokens(text: str, segment_duration: float) -> list[dict[str, A
         if duration <= 0:
             break
 
-        # Simple non-manual heuristics
+        # Simple non-manual heuristics. A question marker on the final token
+        # wins over word-level emphasis: in a question the face carries meaning.
         non_manual = {"facial_expression": "neutral", "head_movement": "none"}
         lower_gloss = gloss.lower()
-        if lower_gloss in {"why", "how"} or text.strip().endswith("?"):
-            if i == n - 1:
-                non_manual = {"facial_expression": "question_brow_furrow", "head_movement": "tilt_right"}
-        if lower_gloss in {"fast", "binary_search"}:
+        is_question_tail = i == n - 1 and (
+            text.strip().endswith("?") or lower_gloss in {"why", "how"}
+        )
+        if is_question_tail:
+            non_manual = {"facial_expression": "question_brow_furrow", "head_movement": "tilt_right"}
+        elif lower_gloss in {"fast", "binary_search"}:
             non_manual = {"facial_expression": "emphasis", "head_movement": "nod"}
 
         tokens.append(

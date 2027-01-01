@@ -1,0 +1,5 @@
+# Dev/test dependencies for the API (CI installs these instead of the full
+# runtime stack, which is heavy because of faster-whisper / ctranslate2).
+pytest==9.2.0
+httpx2==2.18.1
+fastapi==0.168.3

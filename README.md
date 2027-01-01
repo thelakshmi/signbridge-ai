@@ -107,11 +107,21 @@ values (see comments in each file).
 ## Verify
 
 ```bash
+# Frontend
 cd apps/web
+npm run lint           # ESLint (flat config)
+npm test               # Vitest (store + playback sync)
 npm run build          # tsc --noEmit + vite build (zero errors required)
 npm run verify:rig     # rig hierarchy, clip files, forward kinematics
 node scripts/authorClips.mjs   # re-solve authored clips from wrist targets
+
+# Backend
+cd apps/api
+pip install -r requirements-dev.txt
+pytest -q              # gloss pipeline, YouTube guards, CORS, rate limiting
 ```
+
+CI (`.github/workflows/ci.yml`) runs all of the above on every PR and push to `main`.
 
 ## Deployment
 
