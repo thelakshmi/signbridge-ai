@@ -34,5 +34,5 @@ typing-inspection==0.4.5
 typing_extensions==4.16.0
 uvicorn==0.58.0
 
-yt-dlp
-deep-translator
+yt-dlp==2026.12.12
+deep-translator==1.11.4

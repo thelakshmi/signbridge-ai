@@ -1,0 +1,126 @@
+# SignBridge AI
+
+Breaking communication barriers in STEM education: converts a lecture into
+**multilingual subtitles** (English, Kannada, Hindi, Tamil) and a synchronized
+**3D Indian Sign Language (ISL) gloss animation**.
+
+- **Live frontend:** <https://signbridge-ai-silk.vercel.app>
+- **Live API:** <https://signbridge-ai-6l2l.onrender.com> (`/` → health, `/docs` → Swagger)
+- **Frontend details & avatar pipeline:** [`apps/web/README.md`](apps/web/README.md)
+
+## How it works
+
+```
+YouTube link ─► yt-dlp (audio) ─► faster-whisper (transcribe)
+                                          │
+                                          ▼
+                         translate to EN / KN / HI / TA
+                                          │
+                                          ▼
+                    text → ISL gloss tokens (gloss.py) + STEM terms
+                                          │
+                                          ▼
+                       LecturePayload JSON  ◄── GET /api/v1/mock-lecture
+                                          │
+                 ┌────────────────────────┴────────────────────────┐
+                 ▼                                                 ▼
+      Subtitle bar + glossary                        3D avatar plays clips
+      (EN | KN | HI | TA tabs)                       (clips/<clip_id>.json)
+```
+
+## Repository layout
+
+```
+apps/
+  api/                 FastAPI backend (transcription, translation, glossing)
+    app/main.py        App + CORS configuration
+    app/routers/       /api/v1 routes (mock-lecture, process-youtube)
+    app/services/      youtube, transcribe, translate, gloss
+    app/schemas/       Pydantic response models
+    app/data/          STEM glossary
+  web/                 React + Vite + TypeScript + Tailwind frontend
+    src/components/    AvatarCanvas, VideoPlayer, Subtitles, GlossaryPanel
+    src/components/AvatarCanvas/clips/   authored sign animation clips
+    public/retarget.html                 video → clip retarget tool
+    scripts/           authorClips.mjs, verifyRig.mjs
+render.yaml            Render blueprint for the API
+requirements.txt       API Python dependencies
+start.bat              One-click Windows launcher for API + web
+```
+
+## Quickstart (local)
+
+Prerequisites: **Python 3.12** and **Node.js 20+**.
+
+```bash
+# 1) Backend — from the repo root
+python -m venv .venv
+source .venv/bin/activate            # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+uvicorn app.main:app --app-dir apps/api --port 8000
+
+# 2) Frontend — in a second terminal
+cd apps/web
+npm install
+npm run dev                          # http://localhost:5173
+```
+
+Windows users can double-click `start.bat` to boot both servers at once.
+
+The frontend calls `http://127.0.0.1:8000/api/v1` by default and falls back to a
+bundled sample lecture if the backend is unreachable.
+
+> **Windows note:** uvicorn's `--reload` can hang in some Windows environments.
+> Run without `--reload` and restart the API manually after backend edits.
+
+## Configuration
+
+### Backend (Render)
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `CORS_ORIGINS` | _(optional)_ | Extra comma-separated allowed origins. Wildcards supported, e.g. `https://signbridge-ai-*.vercel.app`. Local dev and the deployed Vercel app are always allowed. |
+| `WHISPER_MODEL` | `base` | faster-whisper model size (`tiny`/`base`/`small`/`medium`/`large-v3`). |
+| `WHISPER_DEVICE` | `cpu` | `cpu` or `cuda`. |
+| `WHISPER_COMPUTE_TYPE` | `int8` (cpu) / `float16` (gpu) | CTranslate2 compute type. |
+
+### Frontend (Vercel / local)
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `VITE_API_BASE` | `http://127.0.0.1:8000/api/v1` | Backend API base URL, including `/api/v1`. Set in Vercel project settings to `https://signbridge-ai-6l2l.onrender.com/api/v1`. |
+
+Copy `.env.example` for backend values and `apps/web/.env.example` for frontend
+values (see comments in each file).
+
+## API
+
+| Method | Path | Description |
+| --- | --- | --- |
+| `GET` | `/` | Health check. |
+| `GET` | `/api/v1/mock-lecture` | Sample synchronized lecture payload. |
+| `POST` | `/api/v1/process-youtube` | `{ "url": "<YouTube URL or 11-char ID>" }` → download, transcribe, translate, gloss → `LecturePayload`. Can take a minute or more. |
+
+## Verify
+
+```bash
+cd apps/web
+npm run build          # tsc --noEmit + vite build (zero errors required)
+npm run verify:rig     # rig hierarchy, clip files, forward kinematics
+node scripts/authorClips.mjs   # re-solve authored clips from wrist targets
+```
+
+## Deployment
+
+- **API:** Render web service from `render.yaml` (`pip install -r requirements.txt`, then `uvicorn app.main:app --host 0.0.0.0 --port $PORT`).
+- **Web:** Vercel project with root directory `apps/web`, build command `npm run build`, output `dist`, and `VITE_API_BASE` pointing at the Render URL.
+
+## Accuracy note
+
+The common-word clips follow published ISL references, but the **STEM
+vocabulary is stylized choreography** and the handshapes are authored
+presets — none of it has been reviewed by a fluent ISL signer. Treat the
+avatar as an expressive demo, not certified ISL. The video → clip retarget
+tool (`/retarget.html`) is the intended path for replacing choreography with
+reviewed signer motion. See [`apps/web/README.md`](apps/web/README.md#honesty-note--how-accurate-are-these-signs)
+for details.
