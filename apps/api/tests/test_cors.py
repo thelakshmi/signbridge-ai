@@ -75,3 +75,14 @@ def test_get_mock_lecture_includes_cors_header_for_frontend():
     payload = response.json()
     assert payload["lecture_id"] == "demo-ds-01"
     assert len(payload["segments"]) == 2
+
+
+def test_mock_lecture_comes_from_shared_json():
+    import json
+    from pathlib import Path
+
+    shared = Path(__file__).resolve().parents[3] / "shared" / "mock_lecture.json"
+    expected = json.loads(shared.read_text(encoding="utf-8"))
+    response = client.get("/api/v1/mock-lecture")
+    assert response.status_code == 200
+    assert response.json() == expected
