@@ -1,10 +1,36 @@
+import { lazy, Suspense } from "react";
 import { useLectureData } from "./hooks/useLectureData";
 import { usePlaybackClock } from "./hooks/usePlaybackClock";
 import { useLectureStore } from "./store/useLectureStore";
 import { VideoPlayer } from "./components/VideoPlayer/VideoPlayer";
-import { AvatarCanvas } from "./components/AvatarCanvas/AvatarCanvas";
 import { SubtitlesBar } from "./components/Subtitles/SubtitlesBar";
 import { GlossaryPanel } from "./components/GlossaryPanel/GlossaryPanel";
+
+// The 3D avatar pulls in three.js, react-three-fiber and three-vrm (~1 MB).
+// Load it on demand so the player and subtitles paint immediately.
+const AvatarCanvas = lazy(() =>
+  import("./components/AvatarCanvas/AvatarCanvas").then((module) => ({
+    default: module.AvatarCanvas,
+  })),
+);
+
+function AvatarPlaceholder() {
+  return (
+    <section
+      className="flex flex-col gap-2"
+      aria-label="ISL avatar viewport loading"
+      aria-busy="true"
+    >
+      <div className="flex items-baseline justify-between">
+        <h2 className="text-xs font-semibold uppercase tracking-wide text-gray-500">
+          ISL Avatar
+        </h2>
+        <span className="text-[11px] text-gray-400">Loading 3D viewport…</span>
+      </div>
+      <div className="aspect-video max-h-[40vh] w-full animate-pulse rounded-sm border border-gray-300 bg-gray-100" />
+    </section>
+  );
+}
 
 export default function App() {
   const dataStatus = useLectureData();
@@ -58,7 +84,9 @@ export default function App() {
         </div>
 
         <div className="flex flex-col gap-4">
-          <AvatarCanvas />
+          <Suspense fallback={<AvatarPlaceholder />}>
+            <AvatarCanvas />
+          </Suspense>
           <GlossaryPanel />
         </div>
       </main>
