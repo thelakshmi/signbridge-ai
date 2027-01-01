@@ -53,7 +53,7 @@ start.bat              One-click Windows launcher for API + web
 
 ## Quickstart (local)
 
-Prerequisites: **Python 3.12** and **Node.js 20+**.
+Prerequisites: **Python 3.12** and **Node.js 24+** (Vitest/jsdom require Node ≥ 22.22).
 
 ```bash
 # 1) Backend — from the repo root
