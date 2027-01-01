@@ -34,9 +34,12 @@ def _parse_cors_origins(raw: str) -> tuple[list[str], list[str]]:
     for entry in (part.strip().rstrip("/") for part in raw.split(",")):
         if not entry:
             continue
+        if entry == "*":
+            # A bare "*" is unsafe together with allow_credentials; require explicit origins.
+            continue
         if "*" in entry:
             patterns.append(_wildcard_to_regex(entry))
-        elif entry != "*":  # a lone "*" is not safe with credentials; use explicit origins
+        else:
             exact.append(entry)
     return exact, patterns
 

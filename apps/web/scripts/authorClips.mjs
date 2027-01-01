@@ -9,7 +9,7 @@
  *
  * Run: node scripts/authorClips.mjs
  */
-import { writeFileSync, readFileSync, readdirSync } from "node:fs";
+import { writeFileSync, readdirSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
