@@ -1,0 +1,37 @@
+{
+    "algorithm": {
+        "gloss": "ALGORITHM",
+        "clip_id": "stem_algorithm",
+        "definition": "A step-by-step procedure or set of rules used to solve a computational problem."
+    },
+    "array": {
+        "gloss": "ARRAY",
+        "clip_id": "stem_array",
+        "definition": "A data structure that stores a collection of elements at contiguous memory locations."
+    },
+    "binary search": {
+        "gloss": "BINARY_SEARCH",
+        "clip_id": "stem_binary_search",
+        "definition": "An efficient algorithm for finding an item from a sorted list by repeatedly dividing the search interval in half."
+    },
+    "derivative": {
+        "gloss": "DERIVATIVE",
+        "clip_id": "stem_derivative",
+        "definition": "The rate at which a function changes with respect to one of its variables."
+    },
+    "matrix": {
+        "gloss": "MATRIX",
+        "clip_id": "stem_matrix",
+        "definition": "A rectangular array of numbers, symbols, or expressions arranged in rows and columns."
+    },
+    "neural network": {
+        "gloss": "NEURAL_NETWORK",
+        "clip_id": "stem_neural_network",
+        "definition": "A computing system inspired by biological neural networks used in machine learning."
+    },
+    "voltage": {
+        "gloss": "VOLTAGE",
+        "clip_id": "stem_voltage",
+        "definition": "The electric potential difference between two points in a circuit."
+    }
+}

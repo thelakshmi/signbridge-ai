@@ -1,0 +1,516 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>SignBridge AI — Video → clip retarget</title>
+<style>
+  :root { color-scheme: light; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: #f9fafb; color: #111827;
+    font: 14px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  header {
+    display: flex; align-items: baseline; gap: 12px;
+    padding: 14px 24px; background: #fff; border-bottom: 1px solid #e5e7eb;
+  }
+  header h1 { margin: 0; font-size: 16px; font-weight: 600; }
+  header span { color: #6b7280; font-size: 13px; }
+  header a { margin-left: auto; color: #2563eb; font-size: 13px; }
+  main { max-width: 960px; margin: 0 auto; padding: 24px; display: grid; gap: 16px; }
+  section {
+    background: #fff; border: 1px solid #e5e7eb; border-radius: 4px; padding: 16px;
+  }
+  h2 { margin: 0 0 10px; font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: #6b7280; }
+  .row { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; }
+  label { font-size: 13px; color: #374151; display: flex; align-items: center; gap: 6px; }
+  input[type="number"] { width: 72px; padding: 4px 6px; border: 1px solid #d1d5db; border-radius: 3px; font: inherit; }
+  input[type="text"] { padding: 5px 8px; border: 1px solid #d1d5db; border-radius: 3px; font: inherit; }
+  button {
+    padding: 7px 14px; border: 1px solid #d1d5db; border-radius: 3px;
+    background: #fff; font: inherit; font-weight: 500; cursor: pointer;
+  }
+  button:hover:not(:disabled) { background: #f3f4f6; }
+  button:disabled { opacity: .45; cursor: default; }
+  button.primary { background: #2563eb; border-color: #2563eb; color: #fff; }
+  button.primary:hover:not(:disabled) { background: #1d4ed8; }
+  video { width: 100%; max-height: 320px; background: #000; border: 1px solid #e5e7eb; border-radius: 3px; }
+  progress { width: 100%; height: 14px; }
+  pre#log {
+    margin: 8px 0 0; padding: 10px; background: #0f172a; color: #cbd5e1;
+    border-radius: 3px; font-size: 12px; max-height: 160px; overflow: auto; white-space: pre-wrap;
+  }
+  textarea#out {
+    width: 100%; height: 220px; border: 1px solid #d1d5db; border-radius: 3px;
+    font: 12px/1.45 ui-monospace, Consolas, monospace; padding: 8px;
+  }
+  ol, ul { margin: 8px 0; padding-left: 20px; }
+  li { margin: 3px 0; }
+  code { background: #f3f4f6; padding: 1px 5px; border-radius: 3px; font-size: 12.5px; }
+  .note { color: #6b7280; font-size: 13px; }
+  .warn { color: #b45309; }
+</style>
+</head>
+<body>
+<header>
+  <h1>SignBridge AI</h1>
+  <span>Video → sign-clip retarget (MediaPipe pose + hands → 2-link IK → clip JSON)</span>
+  <a href="/">← back to the lecture app</a>
+</header>
+<main>
+  <section>
+    <h2>1 — Choose a signer video</h2>
+    <p class="note">
+      Film a signer from the <b>front</b>, waist-up, arms fully in frame, steady camera.
+      Everything runs locally in this browser tab — the file never leaves your machine.
+    </p>
+    <div class="row">
+      <input type="file" id="file" accept="video/*" />
+      <span id="fileinfo" class="note"></span>
+    </div>
+    <div style="margin-top:10px"><video id="vid" controls muted playsinline></video></div>
+  </section>
+
+  <section>
+    <h2>2 — Options</h2>
+    <div class="row">
+      <label>sample fps <input type="number" id="fps" value="15" min="5" max="30" step="1" /></label>
+      <label>max seconds <input type="number" id="maxsec" value="20" min="2" max="120" step="1" /></label>
+      <label>scale <input type="number" id="scale" value="1.0" min="0.3" max="3" step="0.05" /></label>
+      <label>depth gain <input type="number" id="zgain" value="2.0" min="0" max="6" step="0.25" /></label>
+      <label>smooth ±<input type="number" id="smooth" value="3" min="0" max="10" step="1" /></label>
+    </div>
+    <div class="row" style="margin-top:10px">
+      <label><input type="checkbox" id="mirror" /> mirror recording (selfie mode)</label>
+      <label><input type="checkbox" id="swap" /> swap hands (if the avatar's hands feel reversed)</label>
+    </div>
+  </section>
+
+  <section>
+    <h2>3 — Analyze</h2>
+    <div class="row">
+      <label>clip_id <input type="text" id="clipid" value="signer_custom" /></label>
+      <button class="primary" id="analyze" disabled>Analyze video</button>
+      <span id="state" class="note">choose a video first</span>
+    </div>
+    <div style="margin-top:10px"><progress id="bar" value="0" max="100"></progress></div>
+    <pre id="log">Idle.</pre>
+  </section>
+
+  <section>
+    <h2>4 — Install the clip</h2>
+    <textarea id="out" placeholder="The generated clip JSON appears here…" readonly></textarea>
+    <div class="row" style="margin-top:10px">
+      <button id="download" disabled>Download clip JSON</button>
+      <span id="stats" class="note"></span>
+    </div>
+    <ol>
+      <li>
+        Easiest: <b>overwrite an existing clip file</b> with the same file name — e.g. save as
+        <code>stem_binary_search.json</code> and the <code>BINARY_SEARCH</code> gloss plays your
+        recording with no other changes.
+      </li>
+      <li>
+        Or add a new file under <code>src/components/AvatarCanvas/clips/</code>, register it in
+        <code>clipLibrary.ts</code>, and point a gloss's <code>clip_id</code> at it
+        (<code>apps/api/app/routers/process.py</code> + <code>src/hooks/fallbackLecture.ts</code>).
+      </li>
+      <li>Run <code>npm run verify:rig</code>, then reload the app.</li>
+    </ol>
+    <p class="note">
+      Honest limits: this retargets <b>wrist trajectories</b> (arms/hands only — no head, face, or
+      non-manual markers) and infers a coarse handshape per hand (flat / fist / curved). Individual
+      fingerspelling letters are not classified from video.
+    </p>
+  </section>
+</main>
+
+<script type="module">
+const $ = (id) => document.getElementById(id);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const log = (msg) => { $("log").textContent += "\n" + msg; $("log").scrollTop = $("log").scrollHeight; };
+const setLog = (msg) => { $("log").textContent = msg; };
+
+// ---------------------------------------------------------------------------
+// Geometry + IK — ported verbatim from scripts/authorClips.mjs
+// ---------------------------------------------------------------------------
+const D = Math.PI / 180;
+const L1 = 0.31; // upper arm
+const L2 = 0.3;  // forearm (shoulder → wrist)
+const SHOULDER = { R: [0.31, 1.5, 0], L: [-0.31, 1.5, 0] };
+const POLE = { R: [0.55, -0.75, 0.25], L: [-0.55, -0.75, 0.25] }; // elbow hint: low & out
+const REACH = 0.6; // keep inside L1+L2 with margin (verifyRig checks ≤0.72)
+
+const sub = (a, b) => a.map((x, i) => x - b[i]);
+const add = (a, b) => a.map((x, i) => x + b[i]);
+const scaleV = (a, s) => a.map((x) => x * s);
+const dot = (a, b) => a.reduce((s, x, i) => s + x * b[i], 0);
+const norm = (a) => Math.sqrt(dot(a, a));
+const normalize = (a) => scaleV(a, 1 / (norm(a) || 1));
+const clamp = (v, a, b) => Math.min(Math.max(v, a), b);
+const dist3 = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+
+function dirToEulerDeg(dir) {
+  const z = Math.asin(clamp(dir[0], -1, 1));
+  const x = Math.atan2(-dir[2], -dir[1]);
+  return [x / D, 0, z / D];
+}
+function eulerMat(x, y, z) {
+  const cx = Math.cos(x), sx = Math.sin(x);
+  const cy = Math.cos(y), sy = Math.sin(y);
+  const cz = Math.cos(z), sz = Math.sin(z);
+  return [
+    [cy * cz, -cy * sz, sy],
+    [cx * sz + sx * sy * cz, cx * cz - sx * sy * sz, -sx * cy],
+    [sx * sz - cx * sy * cz, sx * cz + cx * sy * sz, cx * cy],
+  ];
+}
+const matVec = (m, v) => m.map((row) => dot(row, v));
+const transpose = (m) => m[0].map((_, i) => m.map((row) => row[i]));
+
+function solveArm(side, H) {
+  const S = SHOULDER[side];
+  const v = sub(H, S);
+  let d = norm(v);
+  if (d < 1e-4) return null;
+  d = Math.min(d, L1 + L2 - 1e-4);
+  const dir = normalize(v);
+  const cosA = clamp((L1 * L1 + d * d - L2 * L2) / (2 * L1 * d), -1, 1);
+  const A = Math.acos(cosA);
+  const pole = POLE[side];
+  let perp = sub(pole, scaleV(dir, dot(pole, dir)));
+  if (norm(perp) < 1e-6) perp = [0, 0, 1];
+  perp = normalize(perp);
+  const u = add(scaleV(dir, Math.cos(A)), scaleV(perp, Math.sin(A)));
+  const E = add(S, scaleV(u, L1));
+  const f = normalize(sub(H, E));
+  const upper = dirToEulerDeg(u);
+  const P = eulerMat(upper[0] * D, upper[1] * D, upper[2] * D);
+  const fore = dirToEulerDeg(matVec(transpose(P), f));
+  return { upper, fore };
+}
+
+/** Clamp a wrist target into the arm's reach sphere. */
+function clampReach(side, H) {
+  const S = SHOULDER[side];
+  const v = sub(H, S);
+  const d = norm(v);
+  if (d > REACH) return add(S, scaleV(v, REACH / d));
+  return H;
+}
+
+// ---------------------------------------------------------------------------
+// State
+// ---------------------------------------------------------------------------
+let videoFile = null;
+let poseLandmarker = null;
+let handLandmarker = null;
+let lastClip = null;
+
+$("file").addEventListener("change", (e) => {
+  const f = e.target.files?.[0];
+  if (!f) return;
+  videoFile = f;
+  const url = URL.createObjectURL(f);
+  $("vid").src = url;
+  $("fileinfo").textContent = `${f.name} (${(f.size / 1048576).toFixed(1)} MB)`;
+  $("analyze").disabled = false;
+  $("state").textContent = "ready";
+});
+
+function seek(video, t) {
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      video.removeEventListener("seeked", finish);
+      video.removeEventListener("error", finish);
+      resolve();
+    };
+    // Some MP4s never fire `seeked` near their end — never hang on it.
+    const timer = setTimeout(finish, 2500);
+    video.addEventListener("seeked", finish);
+    video.addEventListener("error", finish);
+    try {
+      video.currentTime = t;
+    } catch {
+      finish();
+    }
+  });
+}
+
+async function ensureModels() {
+  if (poseLandmarker && handLandmarker) return;
+  setLog("Loading MediaPipe (first run downloads models ~10 MB)…");
+  const MP = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14";
+  const vision = await import(/* @vite-ignore */ `${MP}/vision_bundle.mjs`);
+  const fileset = await vision.FilesetResolver.forVisionTasks(`${MP}/wasm`);
+
+  const poseOpts = (delegate) => ({
+    baseOptions: {
+      modelAssetPath:
+        "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task",
+      delegate,
+    },
+    runningMode: "VIDEO",
+    numPoses: 1,
+  });
+  const handOpts = (delegate) => ({
+    baseOptions: {
+      modelAssetPath:
+        "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task",
+      delegate,
+    },
+    runningMode: "VIDEO",
+    numHands: 2,
+  });
+
+  try {
+    poseLandmarker = await vision.PoseLandmarker.createFromOptions(fileset, poseOpts("GPU"));
+    handLandmarker = await vision.HandLandmarker.createFromOptions(fileset, handOpts("GPU"));
+  } catch {
+    log("GPU delegate unavailable — falling back to CPU.");
+    poseLandmarker = await vision.PoseLandmarker.createFromOptions(fileset, poseOpts("CPU"));
+    handLandmarker = await vision.HandLandmarker.createFromOptions(fileset, handOpts("CPU"));
+  }
+  setLog("Models ready.");
+}
+
+// ---------------------------------------------------------------------------
+// Analysis pipeline
+// ---------------------------------------------------------------------------
+const px = (lm, W, H) => ({ x: lm.x * W, y: lm.y * H });
+
+function handShapeFromCurl(avgRatio) {
+  if (avgRatio > 1.62) return "flat";
+  if (avgRatio < 1.12) return "fist";
+  return "curved";
+}
+
+async function analyze() {
+  const video = $("vid");
+  if (!videoFile || !video.videoWidth) {
+    $("state").textContent = "video not loaded yet — press play once or wait a moment";
+    return;
+  }
+  $("analyze").disabled = true;
+  $("download").disabled = true;
+  $("state").textContent = "loading models…";
+  try {
+    await ensureModels();
+
+    const W = video.videoWidth;
+    const H = video.videoHeight;
+    const fps = clamp(+$("fps").value || 15, 5, 30);
+    const maxSec = Math.min(+$("maxsec").value || 20, video.duration || 20);
+    const scaleMul = +$("scale").value || 1;
+    const zGain = +$("zgain").value || 2;
+    const smoothWin = Math.round(+$("smooth").value ?? 3);
+    const mirrored = $("mirror").checked;
+    const swapped = $("swap").checked;
+    const clipId = ($("clipid").value || "signer_custom").replace(/[^A-Za-z0-9_-]/g, "_");
+
+    const nFrames = Math.max(2, Math.floor(Math.min(maxSec, video.duration) * fps));
+    log(`Analyzing ${nFrames} frames @ ${fps} fps (${W}×${H}), max ${maxSec}s…`);
+
+    const samples = []; // { t, visR, visL, wR:[x,y,z]px, wL:[x,y,z]px, curlR, curlL }
+    let curlR = null, curlL = null;
+    const shoulderNorms = [];
+
+    for (let i = 0; i < nFrames; i++) {
+      const t = i / fps;
+      await seek(video, t);
+      const ts = Math.round(t * 1000) + 1; // strictly increasing timestamps
+
+      let poseRes;
+      try {
+        poseRes = poseLandmarker.detectForVideo(video, ts);
+      } catch (e) {
+        log(`pose detect failed at ${t.toFixed(2)}s: ${e.message}`);
+        continue;
+      }
+      let handRes;
+      try {
+        handRes = handLandmarker.detectForVideo(video, ts);
+      } catch (e) {
+        log(`hand detect failed at ${t.toFixed(2)}s: ${e.message}`);
+        handRes = { landmarks: [] };
+      }
+      const lm = poseRes.landmarks?.[0];
+      if (!lm) { $("bar").value = ((i + 1) / nFrames) * 100; continue; }
+
+      const vis = (p) => p.visibility ?? p.score ?? 1;
+      const sh11 = lm[11], sh12 = lm[12];
+      const sh11p = px(sh11, W, H), sh12p = px(sh12, W, H);
+      const shWidth = Math.hypot(sh11p.x - sh12p.x, sh11p.y - sh12p.y);
+      if (shWidth > 40) shoulderNorms.push(shWidth / W);
+
+      // Wrists: prefer precise hand-landmark wrist, fall back to pose wrist.
+      // Pair by IMAGE side so mirroring/label conventions can't confuse us:
+      // image-right hand ↔ spec "R" (+x, appears on the avatar's image right).
+      // NOTE: each entry of `hands` is an ARRAY of 21 landmarks — the side
+      // test must read the wrist point `h[0]`, not `h` (a bare `.x` is
+      // undefined and silently disables hand tracking + handshapes).
+      const hands = handRes.landmarks ?? [];
+      const handR = hands.find((h) => (mirrored ? h[0].x < 0.5 : h[0].x > 0.5));
+      const handL = hands.find((h) => (mirrored ? h[0].x > 0.5 : h[0].x < 0.5));
+      const poseIdx = swapped ? [16, 15] : [15, 16]; // [R, L] landmark indices
+      const wristR = handR ? handR[0] : lm[poseIdx[0]];
+      const wristL = handL ? handL[0] : lm[poseIdx[1]];
+
+      // Coarse handshape from fingertip→palm extension ratio.
+      const curlOf = (hand) => {
+        if (!hand) return null;
+        const palm = norm([hand[0].x - hand[9].x, hand[0].y - hand[9].y, hand[0].z - hand[9].z]) || 1;
+        const ratios = [8, 12, 16, 20].map((tip) =>
+          norm([hand[tip].x - hand[0].x, hand[tip].y - hand[0].y, hand[tip].z - hand[0].z]) / palm,
+        );
+        return handShapeFromCurl(ratios.reduce((a, b) => a + b, 0) / ratios.length);
+      };
+      curlR = curlOf(handR) ?? curlR;
+      curlL = curlOf(handL) ?? curlL;
+
+      samples.push({
+        t,
+        // Hand-landmark `visibility` is a stub (always 0 in this model) — a
+        // detected hand is visible by definition, so only pose-derived wrists
+        // go through the occlusion gate.
+        visR: handR ? 1 : vis(wristR),
+        visL: handL ? 1 : vis(wristL),
+        wR: px(wristR, W, H),
+        wL: px(wristL, W, H),
+        shMid: { x: (sh11p.x + sh12p.x) / 2, y: (sh11p.y + sh12p.y) / 2 },
+        shNorm: shWidth / W,
+        zR: wristR.z, zL: wristL.z,
+        shZ: (sh11.z + sh12.z) / 2,
+        curlR, curlL,
+      });
+
+      $("bar").value = ((i + 1) / nFrames) * 100;
+      $("state").textContent = `analyzing… frame ${i + 1}/${nFrames}`;
+      if (i % 5 === 0) await sleep(0); // keep the UI thread alive
+    }
+
+    if (samples.length < 3) {
+      setLog("Could not detect a person in enough frames.\nTips: keep the signer's upper body in frame, facing the camera, well lit.");
+      $("state").textContent = "failed — no person detected";
+      $("analyze").disabled = false;
+      return;
+    }
+
+    // Reference shoulder width = median (stabilises against pose jitter).
+    const sorted = [...shoulderNorms].sort((a, b) => a - b);
+    const medShNorm = sorted[Math.floor(sorted.length / 2)] || 0.35;
+    const unitsPerNorm = (0.62 / medShNorm) * scaleMul; // world units per normalized-image unit
+
+    // --- transform to world space, hold through invisible frames ---
+    const worldPerPx = unitsPerNorm / W; // world units per pixel (from shoulder width)
+    const S = { R: [], L: [] }; // world wrist per sample per side
+    let lastR = null, lastL = null;
+    for (const s of samples) {
+      const okR = s.visR > 0.4;
+      const okL = s.visL > 0.4;
+      const mirror = mirrored ? -1 : 1;
+      if (okR) {
+        const H3 = [
+          (s.wR.x - s.shMid.x) * worldPerPx * mirror,
+          1.5 - (s.wR.y - s.shMid.y) * worldPerPx,
+          0.26 + (s.zR - s.shZ) * unitsPerNorm * zGain,
+        ];
+        lastR = clampReach("R", H3);
+      }
+      if (okL) {
+        const H3 = [
+          (s.wL.x - s.shMid.x) * worldPerPx * mirror,
+          1.5 - (s.wL.y - s.shMid.y) * worldPerPx,
+          0.26 + (s.zL - s.shZ) * unitsPerNorm * zGain,
+        ];
+        lastL = clampReach("L", H3);
+      }
+      S.R.push(okR ? lastR : null);
+      S.L.push(okL ? lastL : null);
+    }
+
+    // --- moving-average smoothing per side ---
+    const smooth = (arr, win) => {
+      if (win <= 0) return arr.map((p) => p);
+      return arr.map((p, i) => {
+        if (!p) return null;
+        let sx = 0, sy = 0, sz = 0, n = 0;
+        for (let k = Math.max(0, i - win); k <= Math.min(arr.length - 1, i + win); k++) {
+          const q = arr[k];
+          if (q) { sx += q[0]; sy += q[1]; sz += q[2]; n++; }
+        }
+        return n ? [sx / n, sy / n, sz / n] : p;
+      });
+    };
+    S.R = smooth(S.R, smoothWin);
+    S.L = smooth(S.L, smoothWin);
+
+    // --- IK solve → tracks ---
+    const round1 = (n) => Math.round(n * 10) / 10; // degrees, like authored clips
+    const round3 = (n) => Math.round(n * 1000) / 1000; // times
+    const tracks = { upperArmR: [], forearmR: [], upperArmL: [], forearmL: [] };
+    const handshapes = [];
+    let hsPrev = null;
+    let skipped = 0;
+    for (let i = 0; i < samples.length; i++) {
+      const t = round3(samples[i].t);
+      for (const side of ["R", "L"]) {
+        const target = S[side][i];
+        if (!target) { skipped++; continue; }
+        const solved = solveArm(side, target);
+        if (!solved) continue;
+        tracks[`upperArm${side}`].push({ t, deg: solved.upper.map(round1) });
+        tracks[`forearm${side}`].push({ t, deg: solved.fore.map(round1) });
+      }
+      const hs = [samples[i].curlR ?? "flat", samples[i].curlL ?? "flat"];
+      const hsStr = hs.join("+");
+      if (hsStr !== hsPrev) {
+        handshapes.push({ t, shape: hs });
+        hsPrev = hsStr;
+      }
+    }
+
+    // Duration must be ≥ every keyframe t (verify:rig checks this).
+    const duration = Math.max(1, round3(samples[samples.length - 1].t));
+    const hsClean = handshapes.filter((k, i) => i === 0 || k.t - handshapes[i - 1].t >= 0.08);
+
+    lastClip = { clip_id: clipId, duration, tracks, handshapes: hsClean };
+
+    const nKeys = tracks.upperArmR.length + tracks.upperArmL.length;
+    setLog(JSON.stringify(lastClip, null, 1));
+    $("out").value = JSON.stringify(lastClip, null, 1);
+    $("stats").textContent =
+      `${samples.length} frames · ${nKeys} arm keys · ${hsClean.length} handshape keys` +
+      (skipped ? ` · ${skipped} side-frames held` : "");
+    $("state").textContent = "done";
+    $("download").disabled = false;
+    log(`Done. duration=${duration}s`);
+  } catch (e) {
+    console.error(e);
+    setLog("Error: " + (e?.message ?? e));
+    $("state").textContent = "failed";
+    log(String(e?.stack ?? ""));
+  } finally {
+    $("analyze").disabled = false;
+  }
+}
+
+$("analyze").addEventListener("click", () => { setLog("Starting…"); analyze(); });
+
+$("download").addEventListener("click", () => {
+  if (!lastClip) return;
+  const blob = new Blob([JSON.stringify(lastClip, null, 2) + "\n"], { type: "application/json" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `${lastClip.clip_id}.json`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+});
+</script>
+</body>
+</html>
