@@ -1,0 +1,29 @@
+name: Deploy API
+
+# Runs after CI succeeds on main and pings the Render deploy hook (if the
+# RENDER_DEPLOY_HOOK_URL secret is configured). Without the secret this job is
+# a harmless no-op — Render can also auto-deploy from its own dashboard.
+on:
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
+    branches: [main]
+
+jobs:
+  deploy-api:
+    name: Trigger Render deploy
+    if: github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Call Render deploy hook
+        env:
+          RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+        run: |
+          if [ -z "$RENDER_DEPLOY_HOOK_URL" ]; then
+            echo "RENDER_DEPLOY_HOOK_URL is not configured — skipping Render deploy."
+            echo "### Render deploy skipped" >> "$GITHUB_STEP_SUMMARY"
+            echo "Configure the \`RENDER_DEPLOY_HOOK_URL\` repository secret to trigger deploys automatically." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          curl -fsS -X POST "$RENDER_DEPLOY_HOOK_URL"
+          echo "### Render deploy triggered" >> "$GITHUB_STEP_SUMMARY"
