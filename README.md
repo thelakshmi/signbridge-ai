@@ -131,6 +131,20 @@ CI (`.github/workflows/ci.yml`) runs all of the above on every PR and push to `m
 - **API:** Render web service from `render.yaml` (`pip install -r requirements.txt`, then `uvicorn app.main:app --host 0.0.0.0 --port $PORT`).
 - **Web:** Vercel project with root directory `apps/web`, build command `npm run build`, output `dist`, and `VITE_API_BASE` pointing at the Render URL.
 
+### Automatic API deploys
+
+Merges to `main` should redeploy the Render API without a manual click. Two
+supported options — use either (or both):
+
+1. **Render auto-deploy:** in the Render dashboard open the `signbridge-api`
+   service → *Settings* → enable **Auto-Deploy** for the `main` branch.
+2. **Deploy hook via GitHub Actions:** in Render open the service →
+   *Settings* → *Deploy Hook* → copy the URL. In GitHub open
+   *Settings → Secrets and variables → Actions* → add a repository secret named
+   `RENDER_DEPLOY_HOOK_URL` with that URL. `.github/workflows/deploy-api.yml`
+   runs after CI succeeds on `main` and POSTs to the hook (it is a no-op if the
+   secret is not set).
+
 ## Accuracy note
 
 The common-word clips follow published ISL references, but the **STEM
