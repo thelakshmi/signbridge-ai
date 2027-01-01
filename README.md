@@ -131,7 +131,7 @@ CI (`.github/workflows/ci.yml`) runs all of the above on every PR and push to `m
 ## Deployment
 
 - **API:** Render web service from `render.yaml` (`pip install -r requirements.txt`, then `uvicorn app.main:app --host 0.0.0.0 --port $PORT`).
-- **Web:** Vercel project with root directory `apps/web`, build command `npm run build`, output `dist`, and `VITE_API_BASE` pointing at the Render URL.
+- **Web:** Vercel project with root directory `apps/web`, build command `npm run build`, output `dist`. On `*.vercel.app` the browser calls the same-origin `/api/v1`, which [`vercel.json`](apps/web/vercel.json) rewrites to the Render API — this keeps the frontend working without browser CORS. Locally, `VITE_API_BASE` (default `http://127.0.0.1:8000/api/v1`) is used instead.
 
 ### Automatic API deploys
 

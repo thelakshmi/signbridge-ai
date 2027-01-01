@@ -1,10 +1,18 @@
 import { useEffect } from "react";
 import { useLectureStore, type DataStatus } from "../store/useLectureStore";
 import type { LecturePayload } from "../types/lecture";
+import { resolveApiBase } from "../lib/apiBase";
 import { FALLBACK_LECTURE } from "./fallbackLecture";
 
-/** Backend base URL. Set VITE_API_BASE in Vercel (e.g. https://your-api.onrender.com/api/v1). */
-const API_BASE = (import.meta.env.VITE_API_BASE as string | undefined)?.replace(/\/$/, "") || "http://127.0.0.1:8000/api/v1";
+/**
+ * Backend base URL. On Vercel this is the same-origin `/api/v1` rewrite
+ * (see vercel.json), which proxies to Render without browser CORS.
+ * Locally it comes from VITE_API_BASE or defaults to 127.0.0.1:8000.
+ */
+const API_BASE = resolveApiBase({
+  configured: import.meta.env.VITE_API_BASE as string | undefined,
+  hostname: typeof window === "undefined" ? "" : window.location.hostname,
+});
 const LECTURE_ENDPOINT = `${API_BASE}/mock-lecture`;
 /** Keep the first paint snappy if the API (e.g. a cold Render instance) stalls. */
 const LECTURE_FETCH_TIMEOUT_MS = 60_000;
