@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import shutil
 import tempfile
+from concurrent.futures import ThreadPoolExecutor
 from functools import lru_cache
 from pathlib import Path
 
@@ -65,17 +66,27 @@ def _build_payload_from_segments(
 ) -> LecturePayload:
     segments: list[TranscriptSegment] = []
 
-    for idx, seg in enumerate(raw_segments, start=1):
+    # Keep only segments with text, then translate all of them concurrently
+    # (order is preserved by ThreadPoolExecutor.map).
+    usable_segments: list[tuple[float, float, str, float]] = []
+    for seg in raw_segments:
         start = float(seg["start"])
         end = float(seg["end"])
-        seg_duration = max(0.5, end - start)
         english = (seg.get("text") or "").strip()
         if not english:
             continue
+        usable_segments.append((start, end, english, max(0.5, end - start)))
 
-        # Translations
-        translations = translate_to_all(english)
+    if usable_segments:
+        texts = [item[2] for item in usable_segments]
+        with ThreadPoolExecutor(max_workers=min(4, len(texts)), thread_name_prefix="segment") as pool:
+            all_translations = list(pool.map(translate_to_all, texts))
+    else:
+        all_translations = []
 
+    for idx, ((start, end, english, seg_duration), translations) in enumerate(
+        zip(usable_segments, all_translations), start=1
+    ):
         # Gloss tokens
         gloss_dicts = text_to_gloss_tokens(english, seg_duration)
         gloss_tokens: list[GlossToken] = []
