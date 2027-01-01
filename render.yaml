@@ -1,0 +1,11 @@
+services:
+  - type: web
+    name: signbridge-api
+    runtime: python
+    buildCommand: pip install -r requirements.txt
+    startCommand: cd apps/api && uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    envVars:
+      - key: CORS_ORIGINS
+        sync: false
+      - key: PYTHON_VERSION
+        value: "3.12.0"
