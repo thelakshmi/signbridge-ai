@@ -43,6 +43,9 @@ apps/
     src/components/AvatarCanvas/clips/   authored sign animation clips
     public/retarget.html                 video → clip retarget tool
     scripts/           authorClips.mjs, verifyRig.mjs
+shared/
+  mock_lecture.json    Canonical sample lecture (served by the API AND bundled
+                       as the frontend offline fallback — edit only here)
 render.yaml            Render blueprint for the API
 requirements.txt       API Python dependencies
 start.bat              One-click Windows launcher for API + web
