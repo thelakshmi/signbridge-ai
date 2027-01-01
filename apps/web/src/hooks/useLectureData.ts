@@ -3,7 +3,8 @@ import { useLectureStore, type DataStatus } from "../store/useLectureStore";
 import type { LecturePayload } from "../types/lecture";
 import { FALLBACK_LECTURE } from "./fallbackLecture";
 
-const API_BASE = "http://127.0.0.1:8000/api/v1";
+/** Backend base URL. Set VITE_API_BASE in Vercel (e.g. https://your-api.onrender.com/api/v1). */
+const API_BASE = (import.meta.env.VITE_API_BASE as string | undefined)?.replace(/\/$/, "") || "http://127.0.0.1:8000/api/v1";
 const LECTURE_ENDPOINT = `${API_BASE}/mock-lecture`;
 
 /**
