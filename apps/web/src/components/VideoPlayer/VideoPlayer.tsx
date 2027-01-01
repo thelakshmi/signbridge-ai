@@ -310,7 +310,18 @@ export function VideoPlayer() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <SpeedControl />
         <span className="text-xs text-gray-500">
-          {isPlaying ? "Playing" : "Paused"}
+          {isPlaying ? "Playing" : "Paused"} ·{" "}
+          <kbd className="rounded border border-gray-300 bg-gray-50 px-1 font-mono text-[10px]">
+            Space
+          </kbd>{" "}
+          play/pause ·{" "}
+          <kbd className="rounded border border-gray-300 bg-gray-50 px-1 font-mono text-[10px]">
+            ←
+          </kbd>
+          <kbd className="rounded border border-gray-300 bg-gray-50 px-1 font-mono text-[10px]">
+            →
+          </kbd>{" "}
+          seek 5s
         </span>
       </div>
     </section>
