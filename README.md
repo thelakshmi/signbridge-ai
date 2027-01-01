@@ -83,6 +83,9 @@ bundled sample lecture if the backend is unreachable.
 | `WHISPER_MODEL` | `base` | faster-whisper model size (`tiny`/`base`/`small`/`medium`/`large-v3`). |
 | `WHISPER_DEVICE` | `cpu` | `cpu` or `cuda`. |
 | `WHISPER_COMPUTE_TYPE` | `int8` (cpu) / `float16` (gpu) | CTranslate2 compute type. |
+| `MAX_VIDEO_DURATION_SECONDS` | `900` | Reject YouTube videos longer than this (15 min). `0` disables the cap. |
+| `PROCESS_RATE_LIMIT_MAX` | `5` | Max `/process-youtube` requests per client per window. |
+| `PROCESS_RATE_LIMIT_WINDOW_SECONDS` | `600` | Rate-limit window length in seconds. |
 
 ### Frontend (Vercel / local)
 
@@ -99,7 +102,7 @@ values (see comments in each file).
 | --- | --- | --- |
 | `GET` | `/` | Health check. |
 | `GET` | `/api/v1/mock-lecture` | Sample synchronized lecture payload. |
-| `POST` | `/api/v1/process-youtube` | `{ "url": "<YouTube URL or 11-char ID>" }` → download, transcribe, translate, gloss → `LecturePayload`. Can take a minute or more. |
+| `POST` | `/api/v1/process-youtube` | `{ "url": "<YouTube URL or 11-char ID>" }` → download, transcribe, translate, gloss → `LecturePayload`. Can take a minute or more. Rejects URLs over 2048 chars (`422`), videos over the duration cap (`413`), and clients over the rate limit (`429` + `Retry-After`). |
 
 ## Verify
 
