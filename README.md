@@ -89,6 +89,8 @@ bundled sample lecture if the backend is unreachable.
 | `MAX_VIDEO_DURATION_SECONDS` | `900` | Reject YouTube videos longer than this (15 min). `0` disables the cap. |
 | `PROCESS_RATE_LIMIT_MAX` | `5` | Max `/process-youtube` requests per client per window. |
 | `PROCESS_RATE_LIMIT_WINDOW_SECONDS` | `600` | Rate-limit window length in seconds. |
+| `TRANSLATE_TIMEOUT_SECONDS` | `8` | Overall translation timeout per segment; slower targets fall back to English. |
+| `TRANSLATE_MAX_WORKERS` | `8` | Worker pool size for concurrent translation requests. |
 
 ### Frontend (Vercel / local)
 
